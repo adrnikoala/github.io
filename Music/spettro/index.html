@@ -1,0 +1,804 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Spettro">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<title>Analizzatore di spettro</title>
+<style>
+  :root {
+    --bg: #f6f6f4; --panel: #ffffff; --text: #1d1d1f; --muted: #6b6b70; --line: #e2e2e0;
+    --grid: #ececea; --accent: #2f6fd6; --spectrum: #2f6fd6; --fill: rgba(47,111,214,.12);
+    --peak: #d9480f; --btn: #1d1d1f; --btn-text: #fff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141416; --panel: #1d1d20; --text: #ececef; --muted: #9a9aa2; --line: #2e2e33;
+      --grid: #29292e; --accent: #6ea2ff; --spectrum: #6ea2ff; --fill: rgba(110,162,255,.14);
+      --peak: #ff8a4c; --btn: #ececef; --btn-text: #141416;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; }
+  main { max-width: 1100px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 22px; margin: 0 0 2px; }
+  .sub { color: var(--muted); margin: 0 0 20px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+  .tabs { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin-bottom: 14px; }
+  .tabs button { border: 0; background: transparent; color: var(--text); padding: 7px 16px; font: inherit; cursor: pointer; }
+  .tabs button.on { background: var(--btn); color: var(--btn-text); }
+  .row { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: end; }
+  label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+  select, input[type=number] { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line);
+                               border-radius: 6px; padding: 5px 8px; min-width: 0; }
+  input[type=number] { width: 100px; }
+  #device { max-width: 340px; }
+  .btn { font: inherit; border: 0; border-radius: 7px; padding: 7px 16px; cursor: pointer; background: var(--btn); color: var(--btn-text); }
+  .btn.ghost { background: transparent; color: var(--text); border: 1px solid var(--line); }
+  .btn:disabled { opacity: .4; cursor: default; }
+  .status { color: var(--muted); font-size: 13px; margin-top: 10px; min-height: 1.4em; }
+  .hidden { display: none !important; }
+  .plotwrap { height: 320px; min-height: 140px; max-height: 90vh; overflow: hidden; }
+  .grip { height: 22px; margin-top: 4px; display: flex; align-items: center; justify-content: center;
+          cursor: ns-resize; touch-action: none; user-select: none; -webkit-user-select: none; border-radius: 6px; }
+  .grip::before { content: ""; width: 48px; height: 5px; border-radius: 3px; background: var(--line); }
+  .grip:hover::before, .grip.drag::before { background: var(--muted); }
+  canvas { width: 100%; height: 100%; display: block; }
+  .hint { color: var(--muted); font-size: 12px; margin-top: 6px; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: var(--tfont, 13px); }
+  th, td { text-align: right; padding: .4em .7em; border-bottom: 1px solid var(--line); }
+  th:first-child, td:first-child { text-align: center; width: 3em; }
+  th { font-size: .8em; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; }
+  td.big { font-size: 1.2em; font-weight: 600; }
+  .num { display: inline-block; width: 1.6em; height: 1.6em; line-height: 1.6em; border-radius: 50%; background: var(--peak); color: #fff; font-size: .85em; font-weight: 700; }
+  .headbtns { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .fontctl { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--muted); }
+  .fontctl .btn { padding: 5px 10px; }
+  .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 12px; flex-wrap: wrap; }
+  .head h2 { font-size: 16px; margin: 0; }
+  .tbl-wrap { overflow-x: auto; }
+  .snaps { margin: 4px 0 14px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+  #snapList { min-width: 260px; max-width: 100%; }
+  kbd { font: 600 11px -apple-system, sans-serif; border: 1px solid currentColor; border-radius: 4px; padding: 0 4px; margin-left: 4px; opacity: .7; }
+  .viewing td.big { color: var(--peak); }
+  main { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
+  /* Schermi touch (iPhone, iPad): niente zoom automatico sui campi, pulsanti più comodi da toccare */
+  @media (pointer: coarse) {
+    select, input[type=number] { font-size: 16px; padding: 7px 8px; }
+    .btn, .tabs button { min-height: 40px; }
+    .fontctl .btn { min-width: 44px; }
+    kbd { display: none; }
+  }
+  /* Schermi stretti (iPhone) */
+  @media (max-width: 600px) {
+    main { padding-top: 16px; }
+    h1 { font-size: 20px; }
+    .card { padding: 12px; border-radius: 10px; }
+    .row { gap: 10px 12px; }
+    .row > label { flex: 1 1 calc(50% - 12px); }
+    .row > label select, .row > label input { width: 100%; }
+    #device, #snapList { max-width: none; min-width: 0; width: 100%; }
+    .panel-wide > label { flex-basis: 100%; }
+    th, td { padding: .4em .35em; }
+    th { letter-spacing: 0; }
+    th:first-child, td:first-child { width: 2.2em; }
+    .plotwrap { height: 240px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Analizzatore di spettro</h1>
+  <p class="sub">Le 5 frequenze più forti del segnale, in Hz e in dBFS (0 dBFS = sinusoide a fondo scala).</p>
+
+  <div class="card">
+    <div class="tabs">
+      <button id="tabLive" class="on">Ingresso audio</button>
+      <button id="tabFile">File WAV</button>
+    </div>
+
+    <div id="panelLive" class="row panel-wide">
+      <label>Ingresso audio
+        <select id="device"><option value="">Ingresso predefinito</option></select>
+      </label>
+      <button id="btnLive" class="btn">Avvia</button>
+    </div>
+
+    <div id="panelFile" class="row panel-wide hidden">
+      <label>File
+        <input type="file" id="file" accept=".wav,.wave,audio/wav,audio/x-wav,audio/*">
+      </label>
+      <button id="btnPlay" class="btn ghost" disabled>Riproduci e analizza</button>
+    </div>
+
+    <div class="row" style="margin-top:14px">
+      <label>Risoluzione FFT
+        <select id="fftSize">
+          <option value="4096">4096 punti</option>
+          <option value="8192">8192 punti</option>
+          <option value="16384" selected>16384 punti</option>
+          <option value="32768">32768 punti</option>
+        </select>
+      </label>
+      <label>Valori da mantenere
+        <select id="memory">
+          <option value="max" selected>Segnale più forte (picco massimo)</option>
+          <option value="mean">Media dei segnali ricevuti</option>
+          <option value="inst">Istantaneo (nessuna memoria)</option>
+        </select>
+      </label>
+      <button id="btnReset" class="btn ghost" title="Scorciatoia: tasto Z">Azzera memoria <kbd>Z</kbd></button>
+      <label>Nota più vicina
+        <select id="noteStep">
+          <option value="quarter" selected>In quarti di tono</option>
+          <option value="semi">In semitoni</option>
+        </select>
+      </label>
+      <label>Freq. minima (Hz) <input type="number" id="fmin" value="20" min="0" step="1"></label>
+      <label>Freq. massima (Hz) <input type="number" id="fmax" value="20000" min="1" step="1"></label>
+      <label>Distanza min. tra picchi (Hz) <input type="number" id="minSep" value="20" min="0" step="1"></label>
+      <button id="btnFreeze" class="btn ghost" disabled>Blocca</button>
+    </div>
+    <div class="status" id="status">Scegli l'ingresso e premi Avvia, oppure apri un file WAV.</div>
+  </div>
+
+  <div class="card">
+    <div class="plotwrap" id="plotwrap"><canvas id="plot"></canvas></div>
+    <div class="grip" id="grip" title="Trascina per cambiare l'altezza del grafico" aria-label="Ridimensiona il grafico"></div>
+  </div>
+
+  <div class="card">
+    <div class="head">
+      <div><h2>Le 5 frequenze più forti</h2><div class="status" id="memInfo" style="margin-top:2px"></div></div>
+      <div class="headbtns">
+        <span class="fontctl">Caratteri
+          <button id="fontDown" class="btn ghost" title="Caratteri più piccoli">A−</button>
+          <button id="fontUp" class="btn ghost" title="Caratteri più grandi">A+</button>
+        </span>
+        <button id="btnCopy" class="btn ghost">Copia valori</button>
+      </div>
+    </div>
+    <div class="row snaps">
+      <button id="btnSnap" class="btn" title="Scorciatoia: tasto M">Memorizza <kbd>M</kbd></button>
+      <label>Momenti memorizzati
+        <select id="snapList"><option value="">— Segnale attuale —</option></select>
+      </label>
+      <button id="btnSnapDel" class="btn ghost" disabled>Elimina</button>
+      <button id="btnSnapCopy" class="btn ghost" disabled>Copia tutti</button>
+      <button id="btnSnapClear" class="btn ghost" disabled>Elimina tutti</button>
+    </div>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>#</th><th>Frequenza (Hz)</th><th>Livello (dBFS)</th><th>Nota più vicina</th></tr></thead>
+        <tbody id="peaks"></tbody>
+      </table>
+    </div>
+  </div>
+</main>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+
+/* ---------------- FFT ---------------- */
+const fftCache = new Map();
+function getFFT(n) {
+  if (fftCache.has(n)) return fftCache.get(n);
+  const levels = Math.log2(n);
+  const rev = new Uint32Array(n);
+  for (let i = 0; i < n; i++) { let r = 0, x = i; for (let j = 0; j < levels; j++) { r = (r << 1) | (x & 1); x >>= 1; } rev[i] = r; }
+  const cos = new Float64Array(n / 2), sin = new Float64Array(n / 2);
+  for (let i = 0; i < n / 2; i++) { cos[i] = Math.cos(2 * Math.PI * i / n); sin[i] = Math.sin(2 * Math.PI * i / n); }
+  const win = new Float64Array(n); let wsum = 0;
+  for (let i = 0; i < n; i++) { win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / n); wsum += win[i]; }
+  const re = new Float64Array(n), im = new Float64Array(n);
+  const obj = { n, rev, cos, sin, win, wsum, re, im };
+  fftCache.set(n, obj);
+  return obj;
+}
+
+// Spettro di potenza (ampiezza^2 normalizzata: sinusoide di ampiezza 1 -> 1, cioè 0 dBFS)
+function powerSpectrum(samples, offset, n, out) {
+  const F = getFFT(n), { re, im, rev, cos, sin, win } = F;
+  for (let i = 0; i < n; i++) { re[i] = (samples[offset + i] || 0) * win[i]; im[i] = 0; }
+  for (let i = 0; i < n; i++) { const j = rev[i]; if (j > i) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }
+  for (let size = 2; size <= n; size <<= 1) {
+    const half = size >> 1, step = n / size;
+    for (let i = 0; i < n; i += size) {
+      for (let j = i, k = 0; j < i + half; j++, k += step) {
+        const l = j + half, c = cos[k], s = sin[k];
+        const tr = re[l] * c + im[l] * s, ti = im[l] * c - re[l] * s;
+        re[l] = re[j] - tr; im[l] = im[j] - ti; re[j] += tr; im[j] += ti;
+      }
+    }
+  }
+  const scale = 2 / F.wsum;
+  for (let k = 0; k <= n / 2; k++) { const a = Math.hypot(re[k], im[k]) * scale; out[k] = a * a; }
+  return out;
+}
+
+/* ---------------- Picchi ---------------- */
+const FLOOR_DB = -150;
+function toDb(pow) { const d = new Float64Array(pow.length); for (let i = 0; i < pow.length; i++) d[i] = 10 * Math.log10(pow[i] + 1e-30); return d; }
+
+function findPeaks(db, sr, n, count) {
+  const binHz = sr / n;
+  const fmin = Math.max(0, +$('fmin').value || 0), fmax = Math.min(sr / 2, +$('fmax').value || sr / 2);
+  const minSep = Math.max(0, +$('minSep').value || 0);
+  const lo = Math.max(1, Math.ceil(fmin / binHz)), hi = Math.min(db.length - 2, Math.floor(fmax / binHz));
+  const cands = [];
+  for (let k = lo; k <= hi; k++) {
+    const a = db[k - 1], b = db[k], c = db[k + 1];
+    if (b > a && b >= c && b > FLOOR_DB) {
+      const den = a - 2 * b + c;
+      const p = den !== 0 ? 0.5 * (a - c) / den : 0;          // interpolazione parabolica
+      // correzione d'ampiezza con il lobo principale della finestra di Hann
+      const x = Math.abs(p), hann = x < 1e-6 ? 1 : Math.sin(Math.PI * x) / (Math.PI * x * (1 - x * x));
+      cands.push({ f: (k + p) * binHz, db: b - 20 * Math.log10(hann) });
+    }
+  }
+  cands.sort((x, y) => y.db - x.db);
+  const out = [];
+  for (const c of cands) {
+    if (out.every(o => Math.abs(o.f - c.f) >= Math.max(minSep, binHz * 1.5))) out.push(c);
+    if (out.length === count) break;
+  }
+  return out;
+}
+
+const NOTE = ['Do', 'Do#', 'Re', 'Re#', 'Mi', 'Fa', 'Fa#', 'Sol', 'Sol#', 'La', 'La#', 'Si'];
+// Nota più vicina. In quarti di tono: "+" = un quarto di tono sopra (es. Fa+ = monesis,
+// Fa#+ = triesis); lo scarto in centesimi resta così entro ±25.
+function noteName(f) {
+  if (!(f > 0)) return '';
+  const m = 69 + 12 * Math.log2(f / 440);
+  const quarter = $('noteStep').value === 'quarter';
+  const r = quarter ? Math.round(m * 2) / 2 : Math.round(m);
+  const base = Math.floor(r), q = r !== base;
+  const cents = Math.round((m - r) * 100);
+  const name = NOTE[((base % 12) + 12) % 12];
+  const label = `${name}${q ? '+' : ''}${Math.floor(base / 12) - 1}`;
+  return `${label} ${cents >= 0 ? '+' : '−'}${Math.abs(cents)} c`;
+}
+
+/* ---------------- Stato ---------------- */
+let mode = 'live';
+let ctx = null, analyser = null, stream = null, micNode = null, playNode = null;
+let running = false, frozen = false, raf = 0;
+let timeBuf = null, powTmp = null, powInst = null;
+let powMax = null, powSum = null, nFrames = 0, memStart = 0;   // memoria: picco massimo e somma per la media
+let fileData = null;          // { mono: Float32Array, sr, channels, name, duration, buffer }
+let fileResult = null;        // { db, sr, n }
+let lastPeaks = [], lastTableUpdate = 0;
+let lastView = null;          // ultimo spettro mostrato: { db, sr, n, info }
+let snapshots = [], viewing = null, snapSeq = 0;
+
+function ensureCtx() { if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)(); return ctx; }
+function status(t) { $('status').textContent = t; }
+
+function setupAnalyser() {
+  const n = +$('fftSize').value;
+  if (!analyser) analyser = ctx.createAnalyser();
+  analyser.fftSize = n;
+  analyser.smoothingTimeConstant = 0;
+  timeBuf = new Float32Array(n);
+  powTmp = new Float64Array(n / 2 + 1);
+  powInst = new Float64Array(n / 2 + 1);
+  resetMemory();
+}
+
+function resetMemory() {
+  if (!powTmp) return;
+  powMax = new Float64Array(powTmp.length);
+  powSum = new Float64Array(powTmp.length);
+  nFrames = 0; memStart = performance.now();
+}
+
+function memLabel() {
+  const m = $('memory').value;
+  return m === 'max' ? 'Picco massimo' : m === 'mean' ? 'Media' : 'Valori istantanei';
+}
+
+/* ---------------- Ingresso live ---------------- */
+async function listDevices(keep) {
+  if (!navigator.mediaDevices?.enumerateDevices) return;
+  const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput');
+  const sel = $('device'), cur = keep ?? sel.value;
+  sel.innerHTML = '';
+  devs.forEach((d, i) => {
+    const o = document.createElement('option');
+    o.value = d.deviceId; o.textContent = d.label || `Ingresso ${i + 1}`;
+    sel.appendChild(o);
+  });
+  if (!devs.length) sel.innerHTML = '<option value="">Ingresso predefinito</option>';
+  if ([...sel.options].some(o => o.value === cur)) sel.value = cur;
+}
+
+async function startLive() {
+  stopAll();
+  // iPhone/iPad: l'audio va sbloccato subito, nello stesso tocco del pulsante
+  ensureCtx(); ctx.resume();
+  if (!navigator.mediaDevices?.getUserMedia) {
+    status(window.isSecureContext ? 'Questo browser non consente l\'accesso al microfono.'
+      : 'Il microfono è disponibile solo se la pagina è aperta da un indirizzo https (o dal Mac stesso). L\'analisi dei file WAV funziona comunque.');
+    return;
+  }
+  try {
+    const id = $('device').value;
+    stream = await navigator.mediaDevices.getUserMedia({ audio: {
+      deviceId: id ? { exact: id } : undefined,
+      echoCancellation: false, noiseSuppression: false, autoGainControl: false
+    }});
+  } catch (e) { status('Accesso all\'ingresso negato o non disponibile: ' + e.message); return; }
+  ensureCtx(); await ctx.resume();
+  setupAnalyser();
+  micNode = ctx.createMediaStreamSource(stream);
+  micNode.connect(analyser);                       // non collegato alle casse: niente larsen
+  await listDevices(stream.getAudioTracks()[0].getSettings().deviceId);
+  const label = stream.getAudioTracks()[0].label || 'ingresso';
+  status(`In ascolto: ${label} — ${ctx.sampleRate} Hz, risoluzione ${(ctx.sampleRate / analyser.fftSize).toFixed(2)} Hz per punto.`);
+  running = true; frozen = false; updateButtons();
+  if (viewing) showSnapshot('');
+  loop();
+}
+
+function stopAll() {
+  cancelAnimationFrame(raf); running = false;
+  if (micNode) { micNode.disconnect(); micNode = null; }
+  if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+  if (playNode) { playNode.onended = null; try { playNode.stop(); } catch {} playNode.disconnect(); playNode = null; }
+  if (analyser) analyser.disconnect();
+  updateButtons();
+}
+
+function loop() {
+  raf = requestAnimationFrame(loop);
+  if (frozen || !analyser) return;
+  const n = analyser.fftSize;
+  analyser.getFloatTimeDomainData(timeBuf);
+  let hasSignal = false;
+  for (let i = 0; i < n; i += 16) if (timeBuf[i] !== 0) { hasSignal = true; break; }
+  powerSpectrum(timeBuf, 0, n, powTmp);
+  // istantaneo: lieve smussatura solo per la leggibilità
+  for (let k = 0; k < powInst.length; k++) powInst[k] = 0.5 * powInst[k] + 0.5 * powTmp[k];
+  if (hasSignal) {                                  // i buffer ancora vuoti all'avvio non entrano in memoria
+    for (let k = 0; k < powTmp.length; k++) {
+      if (powTmp[k] > powMax[k]) powMax[k] = powTmp[k];
+      powSum[k] += powTmp[k];
+    }
+    nFrames++;
+  }
+  renderLive();
+}
+
+function renderLive() {
+  if (!analyser || !powInst) return;
+  const n = analyser.fftSize, m = $('memory').value;
+  const instDb = toDb(powInst);
+  let db = instDb;
+  if (m === 'max' && nFrames) db = toDb(powMax);
+  else if (m === 'mean' && nFrames) { const avg = new Float64Array(powSum.length); for (let k = 0; k < avg.length; k++) avg[k] = powSum[k] / nFrames; db = toDb(avg); }
+  const now = performance.now();
+  const info = m === 'inst' ? 'Valori istantanei'
+    : `${memLabel()} dall'avvio o dall'ultimo azzeramento · ${((now - memStart) / 1000).toFixed(1)} s`;
+  lastView = { db, sr: ctx.sampleRate, n, info };
+  if (viewing) return;                              // si sta rivedendo un momento memorizzato
+  if (now - lastTableUpdate > 200 || frozen) {
+    lastPeaks = findPeaks(db, ctx.sampleRate, n, 5); renderTable(lastPeaks); lastTableUpdate = now;
+    $('memInfo').textContent = info;
+  }
+  draw(db, ctx.sampleRate, n, lastPeaks, db === instDb ? null : instDb);
+}
+
+/* ---------------- File WAV ---------------- */
+function parseWav(buf) {
+  const v = new DataView(buf);
+  const tag = o => String.fromCharCode(v.getUint8(o), v.getUint8(o + 1), v.getUint8(o + 2), v.getUint8(o + 3));
+  if (buf.byteLength < 12 || tag(0) !== 'RIFF' || tag(8) !== 'WAVE') return null;
+  let o = 12, fmt = null, data = null;
+  while (o + 8 <= buf.byteLength) {
+    const id = tag(o), size = v.getUint32(o + 4, true), body = o + 8;
+    if (id === 'fmt ') {
+      let format = v.getUint16(body, true);
+      if (format === 0xFFFE && size >= 26) format = v.getUint16(body + 24, true);
+      fmt = { format, ch: v.getUint16(body + 2, true), sr: v.getUint32(body + 4, true), bits: v.getUint16(body + 14, true) };
+    } else if (id === 'data') {
+      data = { off: body, len: Math.min(size, buf.byteLength - body) };
+    }
+    o = body + size + (size & 1);
+  }
+  if (!fmt || !data) return null;
+  const { format, ch, sr, bits } = fmt, bps = bits / 8, frames = Math.floor(data.len / (bps * ch));
+  const read = {
+    '1-8': p => (v.getUint8(p) - 128) / 128,
+    '1-16': p => v.getInt16(p, true) / 32768,
+    '1-24': p => ((v.getUint8(p) | (v.getUint8(p + 1) << 8) | (v.getInt8(p + 2) << 16))) / 8388608,
+    '1-32': p => v.getInt32(p, true) / 2147483648,
+    '3-32': p => v.getFloat32(p, true),
+    '3-64': p => v.getFloat64(p, true),
+  }[`${format}-${bits}`];
+  if (!read) return null;
+  const chans = Array.from({ length: ch }, () => new Float32Array(frames));
+  for (let i = 0, p = data.off; i < frames; i++) for (let c = 0; c < ch; c++, p += bps) chans[c][i] = read(p);
+  return { sr, chans };
+}
+
+async function loadFile(file) {
+  stopAll();
+  status('Lettura del file…');
+  const buf = await file.arrayBuffer();
+  let parsed = null;
+  try { parsed = parseWav(buf); } catch { parsed = null; }
+  if (!parsed) {                                     // formato non PCM standard: lascia decodificare al browser
+    try {
+      const ab = await ensureCtx().decodeAudioData(buf.slice(0));
+      parsed = { sr: ab.sampleRate, chans: Array.from({ length: ab.numberOfChannels }, (_, c) => ab.getChannelData(c)) };
+    } catch (e) { status('Impossibile leggere il file: ' + e.message); return; }
+  }
+  const { sr, chans } = parsed, len = chans[0].length;
+  const mono = new Float32Array(len);
+  for (const c of chans) for (let i = 0; i < len; i++) mono[i] += c[i] / chans.length;
+  fileData = { mono, sr, chans, name: file.name, duration: len / sr };
+  viewing = null; $('snapList').value = ''; updateSnapButtons();
+  analyzeFile();
+  updateButtons();
+}
+
+// Analisi dell'intero file: media di Welch (finestre Hann sovrapposte al 50%)
+function analyzeFile() {
+  if (!fileData) return;
+  const { mono, sr } = fileData;
+  let n = +$('fftSize').value;
+  while (n > 256 && n > mono.length) n >>= 1;
+  const acc = new Float64Array(n / 2 + 1), mx = new Float64Array(n / 2 + 1), tmp = new Float64Array(n / 2 + 1);
+  const hop = n / 2; let frames = 0;
+  for (let off = 0; off + n <= Math.max(mono.length, n); off += hop) {
+    powerSpectrum(mono, off, n, tmp);
+    for (let k = 0; k < acc.length; k++) { acc[k] += tmp[k]; if (tmp[k] > mx[k]) mx[k] = tmp[k]; }
+    frames++;
+  }
+  for (let k = 0; k < acc.length; k++) acc[k] /= frames;
+  fileResult = { dbMean: toDb(acc), dbMax: toDb(mx), sr, n, frames };
+  showFileResult();
+}
+
+function showFileResult() {
+  if (!fileResult || !fileData) return;
+  const { sr, n, frames } = fileResult, useMax = $('memory').value === 'max';
+  const db = useMax ? fileResult.dbMax : fileResult.dbMean;
+  const info = useMax ? 'Picco massimo sull\'intero file' : 'Media sull\'intero file';
+  lastView = { db, sr, n, info };
+  if (viewing) return;
+  lastPeaks = findPeaks(db, sr, n, 5);
+  renderTable(lastPeaks); draw(db, sr, n, lastPeaks);
+  $('memInfo').textContent = info;
+  const ch = fileData.chans.length;
+  status(`${fileData.name} — ${fileData.duration.toFixed(2)} s, ${sr} Hz, ${ch === 1 ? 'mono' : ch + ' canali (sommati)'}. ` +
+         `${frames} finestre da ${n} punti, ${(sr / n).toFixed(2)} Hz per punto.` +
+         ($('memory').value === 'inst' ? ' Per un file intero "istantaneo" non ha senso: viene mostrata la media.' : ''));
+}
+
+async function playFile() {
+  if (playNode) { stopAll(); analyzeFile(); return; }
+  ensureCtx(); await ctx.resume();
+  stopAll(); setupAnalyser();
+  const { chans, sr } = fileData;
+  const ab = ctx.createBuffer(chans.length, chans[0].length, sr);
+  chans.forEach((c, i) => ab.copyToChannel(c, i));
+  playNode = ctx.createBufferSource(); playNode.buffer = ab;
+  playNode.connect(analyser); analyser.connect(ctx.destination);
+  playNode.onended = () => { playNode = null; stopAll(); analyzeFile(); };
+  playNode.start();
+  running = true; frozen = false; updateButtons();
+  viewing = null; $('snapList').value = ''; updateSnapButtons();
+  status(`Riproduzione di ${fileData.name}: analisi in tempo reale. Alla fine torna lo spettro medio dell'intero file.`);
+  loop();
+}
+
+/* ---------------- Interfaccia ---------------- */
+function renderTable(peaks) {
+  const rows = [];
+  for (let i = 0; i < 5; i++) {
+    const p = peaks[i];
+    rows.push(p
+      ? `<tr><td><span class="num">${i + 1}</span></td><td class="big">${p.f.toFixed(1)}</td><td class="big">${p.db.toFixed(1)}</td><td>${noteName(p.f)}</td></tr>`
+      : `<tr><td><span class="num">${i + 1}</span></td><td>—</td><td>—</td><td></td></tr>`);
+  }
+  $('peaks').innerHTML = rows.join('');
+}
+
+function updateButtons() {
+  const live = running && !!micNode;
+  $('btnLive').textContent = live ? 'Ferma' : 'Avvia';
+  $('btnPlay').disabled = !fileData;
+  $('btnPlay').textContent = playNode ? 'Ferma riproduzione' : 'Riproduci e analizza';
+  $('btnFreeze').disabled = !running;
+  $('btnFreeze').textContent = frozen ? 'Riprendi' : 'Blocca';
+}
+
+function setMode(m) {
+  mode = m; stopAll();
+  $('tabLive').classList.toggle('on', m === 'live'); $('tabFile').classList.toggle('on', m === 'file');
+  $('panelLive').classList.toggle('hidden', m !== 'live'); $('panelFile').classList.toggle('hidden', m !== 'file');
+  if (m === 'file' && fileData) analyzeFile();
+  else if (m === 'file') status('Apri un file WAV: verrà analizzato lo spettro medio dell\'intero file.');
+  else status('Scegli l\'ingresso e premi Avvia.');
+}
+
+/* ---------------- Grafico ---------------- */
+function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+function draw(db, sr, n, peaks, instDb) {
+  const cv = $('plot'), dpr = window.devicePixelRatio || 1;
+  const W = cv.clientWidth, H = cv.clientHeight;
+  if (W < 120 || H < 80) return;
+  if (cv.width !== W * dpr || cv.height !== H * dpr) { cv.width = W * dpr; cv.height = H * dpr; }
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const L = 44, R = 10, T = 10, B = 26, pw = W - L - R, ph = H - T - B;
+  const f0 = 20, f1 = sr / 2, dbMin = -140, dbMax = 0;
+  const X = f => L + pw * Math.log(f / f0) / Math.log(f1 / f0);
+  const Y = d => T + ph * (dbMax - Math.max(dbMin, Math.min(dbMax, d))) / (dbMax - dbMin);
+  g.font = '11px -apple-system, sans-serif'; g.lineWidth = 1;
+  g.strokeStyle = css('--grid'); g.fillStyle = css('--muted');
+  g.textAlign = 'center';
+  for (const f of [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000]) {
+    if (f > f1) break;
+    g.beginPath(); g.moveTo(X(f), T); g.lineTo(X(f), T + ph); g.stroke();
+    g.fillText(f >= 1000 ? f / 1000 + 'k' : f, X(f), H - 8);
+  }
+  g.textAlign = 'right';
+  for (let d = dbMin; d <= dbMax; d += 20) {
+    g.beginPath(); g.moveTo(L, Y(d)); g.lineTo(L + pw, Y(d)); g.stroke();
+    g.fillText(d, L - 6, Y(d) + 4);
+  }
+  // spettro: massimo dei punti per ogni colonna di pixel (le colonne vuote vengono saltate)
+  const binHz = sr / n;
+  const trace = (d, fill) => {
+    const cols = new Float64Array(Math.ceil(pw) + 1).fill(-Infinity);
+    for (let k = 1; k < d.length; k++) {
+      const f = k * binHz; if (f < f0) continue;
+      const c = Math.round(X(f) - L); if (c >= 0 && c < cols.length && d[k] > cols[c]) cols[c] = d[k];
+    }
+    g.beginPath(); let started = false, lastX = L;
+    for (let c = 0; c < cols.length; c++) {
+      if (cols[c] === -Infinity) continue;
+      const x = L + c, y = Y(cols[c]);
+      if (!started) { g.moveTo(x, y); started = true; } else g.lineTo(x, y);
+      lastX = x;
+    }
+    if (!started) return;
+    g.stroke();
+    if (fill) { g.lineTo(lastX, T + ph); g.lineTo(L, T + ph); g.closePath(); g.fillStyle = css('--fill'); g.fill(); }
+  };
+  if (instDb) {                                     // segnale attuale, tenue, sotto la curva in memoria
+    g.strokeStyle = css('--muted'); g.globalAlpha = 0.45; g.lineWidth = 1; trace(instDb, false); g.globalAlpha = 1;
+  }
+  g.strokeStyle = css('--spectrum'); g.lineWidth = 1.5; trace(db, true);
+  // marcatori dei picchi
+  g.textAlign = 'center'; g.font = 'bold 11px -apple-system, sans-serif';
+  peaks.forEach((p, i) => {
+    if (p.f < f0) return;
+    const x = X(p.f), y = Y(p.db);
+    g.fillStyle = css('--peak'); g.beginPath(); g.arc(x, y - 12, 8, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#fff'; g.fillText(i + 1, x, y - 8);
+  });
+}
+
+/* ---------------- Momenti memorizzati ---------------- */
+function sourceName() {
+  if (micNode && stream) return stream.getAudioTracks()[0]?.label || 'Ingresso audio';
+  if (fileData) return fileData.name + (playNode ? ' (in riproduzione)' : '');
+  return '';
+}
+
+function takeSnapshot() {
+  if (viewing) { flash('Stai già rivedendo un momento'); return; }
+  if (!lastView) { flash('Nessun segnale da memorizzare'); return; }
+  const { db, sr, n, info } = lastView;
+  const peaks = findPeaks(db, sr, n, 5);
+  if (!peaks.length) { flash('Nessun picco da memorizzare'); return; }
+  const id = ++snapSeq;
+  const time = new Date().toLocaleString('it-IT', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const snap = { id, time, sr, n, db: Float32Array.from(db), peaks, info, source: sourceName() };
+  snapshots.push(snap);
+  addOption(snap);
+  updateSnapButtons();
+  flash(saveSnaps() ? `Memorizzato #${id}` : `#${id} solo per questa sessione: spazio pieno`);
+}
+
+function addOption(snap) {
+  const o = document.createElement('option'), p = snap.peaks[0];
+  o.value = snap.id;
+  o.textContent = `#${snap.id} · ${snap.time} · ${p.f.toFixed(1)} Hz ${p.db.toFixed(1)} dB${snap.source ? ' · ' + snap.source : ''}`;
+  $('snapList').appendChild(o);
+}
+
+/* Salvataggio permanente nel browser. Le 5 frequenze sono salvate esatte; lo spettro del
+   grafico viene compresso a 1 byte per punto (passo di circa 0,6 dB), più che sufficiente per il disegno. */
+const STORE_KEY = 'analizzatore-spettro.momenti.v1';
+function encodeDb(db) {
+  const q = new Uint8Array(db.length);
+  for (let i = 0; i < db.length; i++) q[i] = Math.round((Math.min(0, Math.max(-150, db[i])) + 150) / 150 * 255);
+  let s = ''; for (let i = 0; i < q.length; i += 8192) s += String.fromCharCode.apply(null, q.subarray(i, i + 8192));
+  return btoa(s);
+}
+function decodeDb(b64) {
+  const s = atob(b64), db = new Float32Array(s.length);
+  for (let i = 0; i < s.length; i++) db[i] = s.charCodeAt(i) / 255 * 150 - 150;
+  return db;
+}
+function saveSnaps() {
+  try {
+    localStorage.setItem(STORE_KEY, JSON.stringify({ seq: snapSeq, items: snapshots.map(s => ({ ...s, db: encodeDb(s.db) })) }));
+    return true;
+  } catch { return false; }
+}
+function loadSnaps() {
+  try {
+    const data = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
+    if (!data || !Array.isArray(data.items)) return;
+    snapshots = data.items.map(s => ({ ...s, db: decodeDb(s.db) }));
+    snapSeq = Math.max(data.seq || 0, ...snapshots.map(s => s.id), 0);
+    snapshots.forEach(addOption);
+  } catch { snapshots = []; }
+  updateSnapButtons();
+}
+
+function showSnapshot(id) {
+  viewing = snapshots.find(s => s.id === +id) || null;
+  $('snapList').value = viewing ? String(viewing.id) : '';
+  if (viewing) {
+    renderTable(viewing.peaks);
+    draw(viewing.db, viewing.sr, viewing.n, viewing.peaks);
+    $('memInfo').textContent = `Momento #${viewing.id} memorizzato il ${viewing.time.replace(', ', ' alle ')} · ${viewing.info}` +
+                               (viewing.source ? ` · ${viewing.source}` : '');
+  } else {
+    lastTableUpdate = 0;
+    if (running) renderLive();
+    else if (mode === 'file' && fileResult) showFileResult();
+    else if (lastView) { lastPeaks = findPeaks(lastView.db, lastView.sr, lastView.n, 5); renderTable(lastPeaks); draw(lastView.db, lastView.sr, lastView.n, lastPeaks); $('memInfo').textContent = lastView.info; }
+    else { renderTable([]); $('memInfo').textContent = ''; }
+  }
+  updateSnapButtons();
+}
+
+function updateSnapButtons() {
+  $('btnSnapDel').disabled = !viewing;
+  $('btnSnapCopy').disabled = !snapshots.length;
+  $('btnSnapClear').disabled = !snapshots.length;
+  document.querySelector('table').classList.toggle('viewing', !!viewing);
+}
+
+let flashTimer = 0;
+function flash(t) {
+  const b = $('btnSnap'); b.firstChild.textContent = t + ' ';
+  clearTimeout(flashTimer); flashTimer = setTimeout(() => b.firstChild.textContent = 'Memorizza ', 1200);
+}
+
+function peaksText(peaks) {
+  return peaks.map((p, i) => `${i + 1}\t${p.f.toFixed(1)}\t${p.db.toFixed(1)}\t${noteName(p.f)}`).join('\n');
+}
+
+/* ---------------- Eventi ---------------- */
+$('btnSnap').onclick = takeSnapshot;
+$('snapList').onchange = e => showSnapshot(e.target.value);
+$('btnSnapDel').onclick = () => {
+  if (!viewing) return;
+  snapshots = snapshots.filter(s => s !== viewing);
+  $('snapList').querySelector(`option[value="${viewing.id}"]`)?.remove();
+  saveSnaps();
+  showSnapshot('');
+};
+$('btnSnapClear').onclick = () => {
+  if (!snapshots.length || !confirm(`Eliminare tutti i ${snapshots.length} momenti memorizzati? L'operazione non si può annullare.`)) return;
+  snapshots = []; snapSeq = 0;
+  $('snapList').querySelectorAll('option[value]:not([value=""])').forEach(o => o.remove());
+  try { localStorage.removeItem(STORE_KEY); } catch {}
+  showSnapshot('');
+};
+$('btnSnapCopy').onclick = async () => {
+  const txt = snapshots.map(s => `Momento #${s.id}\t${s.time}\t${s.info}\t${s.source}\n#\tFrequenza (Hz)\tLivello (dBFS)\tNota\n${peaksText(s.peaks)}`).join('\n\n');
+  const b = $('btnSnapCopy');
+  try { await navigator.clipboard.writeText(txt); b.textContent = 'Copiato'; } catch { b.textContent = 'Copia non riuscita'; }
+  setTimeout(() => b.textContent = 'Copia tutti', 1500);
+};
+document.addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  if (k !== 'm' && k !== 'z') return;
+  if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;      // lascia stare ⌘M, ⌘Z ecc.
+  const t = e.target;
+  if (t instanceof HTMLInputElement && t.type !== 'file' && t.type !== 'button') return;
+  e.preventDefault();
+  if (k === 'm') takeSnapshot(); else resetMemoryAction();
+});
+$('tabLive').onclick = () => setMode('live');
+$('tabFile').onclick = () => setMode('file');
+$('btnLive').onclick = () => (running && micNode) ? (stopAll(), status('Fermato.')) : startLive();
+$('device').onchange = () => { if (running && micNode) startLive(); };
+$('file').onchange = e => { const f = e.target.files[0]; if (f) loadFile(f); };
+$('btnPlay').onclick = playFile;
+$('btnFreeze').onclick = () => { frozen = !frozen; updateButtons(); };
+$('fftSize').onchange = () => {
+  if (running && analyser) { setupAnalyser(); status(`Risoluzione: ${(ctx.sampleRate / analyser.fftSize).toFixed(2)} Hz per punto.`); }
+  else if (mode === 'file') analyzeFile();
+};
+function refresh() {
+  if (viewing) { if (running) renderLive(); else if (mode === 'file') showFileResult(); return; }
+  if (running) { lastTableUpdate = 0; renderLive(); }
+  else if (mode === 'file') showFileResult();
+}
+for (const id of ['fmin', 'fmax', 'minSep', 'memory']) $(id).onchange = refresh;
+$('noteStep').onchange = () => { if (viewing) renderTable(viewing.peaks); else { lastTableUpdate = 0; renderTable(lastPeaks); } };
+function resetMemoryAction() {
+  const b = $('btnReset'); b.firstChild.textContent = 'Azzerata ';
+  setTimeout(() => b.firstChild.textContent = 'Azzera memoria ', 900);
+  if (viewing) { resetMemory(); return; }          // si sta rivedendo un momento: la vista non cambia
+  if (running) { resetMemory(); lastTableUpdate = 0; renderLive(); }
+  else { resetMemory(); nFrames = 0; lastPeaks = []; renderTable([]); $('memInfo').textContent = 'Memoria azzerata'; }
+}
+$('btnReset').onclick = resetMemoryAction;
+$('btnCopy').onclick = async () => {
+  const txt = '#\tFrequenza (Hz)\tLivello (dBFS)\tNota\n' + peaksText(viewing ? viewing.peaks : lastPeaks);
+  try { await navigator.clipboard.writeText(txt); $('btnCopy').textContent = 'Copiato'; }
+  catch { $('btnCopy').textContent = 'Copia non riuscita'; }
+  setTimeout(() => $('btnCopy').textContent = 'Copia valori', 1500);
+};
+/* Ridisegno quando cambia la dimensione del grafico (finestra o trascinamento) */
+function redraw() {
+  if (running) return;                              // in tempo reale si ridisegna da solo
+  if (viewing) draw(viewing.db, viewing.sr, viewing.n, viewing.peaks);
+  else if (lastView) draw(lastView.db, lastView.sr, lastView.n, lastPeaks);
+  else draw(new Float64Array(2).fill(-200), 48000, 2, []);
+}
+const PREF_KEY = 'analizzatore-spettro.prefs.v1';
+function loadPrefs() { try { return JSON.parse(localStorage.getItem(PREF_KEY) || '{}'); } catch { return {}; } }
+function savePrefs(p) { try { localStorage.setItem(PREF_KEY, JSON.stringify({ ...loadPrefs(), ...p })); } catch {} }
+const prefs = loadPrefs();
+if (prefs.plotH) $('plotwrap').style.height = prefs.plotH + 'px';
+let resizeTimer = 0;
+// Maniglia per ridimensionare il grafico: funziona con mouse, dito e Apple Pencil
+(() => {
+  const grip = $('grip'), wrap = $('plotwrap');
+  let startY = 0, startH = 0;
+  grip.addEventListener('pointerdown', e => {
+    startY = e.clientY; startH = wrap.getBoundingClientRect().height;
+    grip.setPointerCapture(e.pointerId); grip.classList.add('drag'); e.preventDefault();
+  });
+  grip.addEventListener('pointermove', e => {
+    if (!grip.hasPointerCapture(e.pointerId)) return;
+    const h = Math.max(140, Math.min(window.innerHeight * 0.9, startH + e.clientY - startY));
+    wrap.style.height = h + 'px';
+  });
+  const end = e => { if (grip.hasPointerCapture(e.pointerId)) grip.releasePointerCapture(e.pointerId); grip.classList.remove('drag'); };
+  grip.addEventListener('pointerup', end); grip.addEventListener('pointercancel', end);
+})();
+// iPhone/iPad sospendono l'audio quando l'app va in secondo piano: al ritorno lo riattivo
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && ctx && running && ctx.state !== 'running') ctx.resume().catch(() => {});
+});
+new ResizeObserver(() => {
+  redraw();
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => savePrefs({ plotH: Math.round($('plotwrap').getBoundingClientRect().height) }), 300);
+}).observe($('plotwrap'));
+
+let tableFont = Math.min(24, Math.max(10, prefs.tableFont || 13));
+function setTableFont(px) {
+  tableFont = Math.min(24, Math.max(10, px));
+  document.querySelector('table').style.setProperty('--tfont', tableFont + 'px');
+  $('fontDown').disabled = tableFont <= 10; $('fontUp').disabled = tableFont >= 24;
+  savePrefs({ tableFont });
+}
+$('fontDown').onclick = () => setTableFont(tableFont - 1);
+$('fontUp').onclick = () => setTableFont(tableFont + 1);
+setTableFont(tableFont);
+
+renderTable([]); draw(new Float64Array(2).fill(-200), 48000, 2, []);
+listDevices();
+loadSnaps();
+</script>
+</body>
+</html>

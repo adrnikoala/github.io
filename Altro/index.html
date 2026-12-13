@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>Altro</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #000; color: #fff; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+    max-width: 720px; margin: 0 auto;
+    padding: calc(env(safe-area-inset-top) + 28px) 20px calc(env(safe-area-inset-bottom) + 32px);
+  }
+  .back { color: #0a84ff; text-decoration: none; font-size: 17px; display: inline-block; margin: 0 4px 10px; }
+  h1 { font-size: 34px; font-weight: 800; margin: 0 4px 6px; }
+  .sub { color: #8e8e93; margin: 0 4px 24px; font-size: 16px; }
+  .list { background: #1c1c1e; border-radius: 22px; overflow: hidden; }
+  .list a {
+    display: flex; align-items: center; gap: 16px; padding: 16px 18px;
+    color: inherit; text-decoration: none; position: relative;
+  }
+  .list a + a::before { content: ''; position: absolute; top: 0; left: 78px; right: 0; border-top: 1px solid #2c2c2e; }
+  .list a:active { background: #2c2c2e; }
+  .ico { width: 44px; height: 44px; border-radius: 11px; flex: none; display: flex; align-items: center; justify-content: center; }
+  .ico svg { width: 26px; height: 26px; }
+  .txt { flex: 1; min-width: 0; }
+  .txt b { display: block; font-size: 19px; }
+  .txt small { display: block; color: #8e8e93; font-size: 14px; margin-top: 2px; }
+  .arrow { color: #48484a; font-size: 22px; }
+</style>
+</head>
+<body>
+  <a class="back" href="../">‹ Tutti i progetti</a>
+  <h1>Altro</h1>
+  <p class="sub">Progetti di altro genere.</p>
+
+  <!-- Per aggiungere una voce: copia un blocco <a> … </a> e cambia cartella, nome e descrizione. -->
+  <nav class="list">
+    <a href="timer/">
+      <span class="ico" style="background:#26b34d"><svg viewBox="0 0 26 26" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"><circle cx="13" cy="15" r="9"/><path d="M10 2h6M13 15l3-4"/></svg></span>
+      <span class="txt"><b>Timer Ginnico</b><small>Esercizio, riposo e ripetizioni con bip</small></span>
+      <span class="arrow">›</span>
+    </a>
+  </nav>
+</body>
+</html>
